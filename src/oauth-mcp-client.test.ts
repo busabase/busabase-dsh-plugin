@@ -879,7 +879,7 @@ describe("plugin version", () => {
   // manifest. `busabase-sdk` doesn't export its own `./package.json` subpath, so it's
   // resolved the same way `vitest.config.ts` resolves sibling packages: find the
   // installed entry point via `require.resolve`, then walk up to its package root.
-  it("pins the SDK version actually installed from the published dependency", async () => {
+  it("keeps the installed SDK inside the declared dependency range", async () => {
     const require = createRequire(import.meta.url);
     const installedEntry = require.resolve("busabase-sdk");
     const installedManifestUrl = new URL("../package.json", pathToFileURL(installedEntry));
@@ -890,6 +890,18 @@ describe("plugin version", () => {
     const manifest = JSON.parse(
       await readFile(new URL("../package.json", import.meta.url), "utf8"),
     ) as { dependencies: Record<string, string> };
-    expect(manifest.dependencies["busabase-sdk"]).toBe(installedManifest.version);
+    // The dependency is a caret range so the plugin never goes stale against newer
+    // SDK releases: the installed copy must sit inside that range (same major, at
+    // least the declared minimum).
+    const range = manifest.dependencies["busabase-sdk"] ?? "";
+    const declared = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(range);
+    expect(declared, `expected a caret range, got ${range}`).not.toBeNull();
+    const toTuple = (version: string) => version.split(/[.-]/).slice(0, 3).map(Number);
+    const [major, minor, patch] = (declared ?? []).slice(1).map(Number);
+    const installed = toTuple(installedManifest.version);
+    expect(installed[0]).toBe(major);
+    expect(
+      installed[1] > (minor ?? 0) || (installed[1] === minor && installed[2] >= (patch ?? 0)),
+    ).toBe(true);
   });
 });
