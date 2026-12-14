@@ -158,19 +158,23 @@ function parseJsonObject(value: unknown): Record<string, unknown> | undefined {
   }
 }
 
+/**
+ * Text parts of a `tool/result` event. Session logs before DSH 0.2.1 wrapped them
+ * in a `tool-result` block; current logs put them directly in `message.content`.
+ */
 function toolResultTexts(data: Record<string, unknown>): string[] {
   const message = data.message as { content?: unknown } | undefined;
   if (!Array.isArray(message?.content)) return [];
-  const texts: string[] = [];
-  for (const outer of message.content) {
+  const blocks = message.content.flatMap((outer) => {
     const result = outer as { type?: unknown; content?: unknown };
-    if (result.type !== "tool-result" || !Array.isArray(result.content)) continue;
-    for (const inner of result.content) {
-      const text = inner as { type?: unknown; text?: unknown };
-      if (text.type === "text" && typeof text.text === "string") texts.push(text.text);
-    }
-  }
-  return texts;
+    return result.type === "tool-result" && Array.isArray(result.content)
+      ? result.content
+      : [outer];
+  });
+  return blocks.flatMap((block) => {
+    const part = block as { type?: unknown; text?: unknown };
+    return part.type === "text" && typeof part.text === "string" ? [part.text] : [];
+  });
 }
 
 function toolResultCallId(data: Record<string, unknown>): string | undefined {
