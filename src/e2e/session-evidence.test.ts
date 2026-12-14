@@ -150,6 +150,26 @@ describe("collectSessionEvidence", () => {
     });
   });
 
+  it("reads ChangeRequest ids from tool results stored directly in message content", async () => {
+    const sessionDir = join(root, "v4");
+    await mkdir(sessionDir, { recursive: true });
+    const event = {
+      type: "tool/result",
+      data: {
+        message: {
+          role: "tool",
+          source: { kind: "tool", callId: "call_v4" },
+          toolCallId: "call_v4",
+          content: [{ type: "text", text: JSON.stringify({ id: "crq_v4", status: "in_review" }) }],
+        },
+      },
+    };
+    await writeFile(join(sessionDir, "session.v4.jsonl"), `${JSON.stringify(event)}\n`, "utf8");
+
+    const evidence = await collectSessionEvidence(root, "busabase");
+    expect(evidence.mcpChangeRequestIds).toEqual(["crq_v4"]);
+  });
+
   it("does not flag MCP evidence for a differently-named server", async () => {
     const sessionDir = join(root, "project-a", "session-1");
     await mkdir(sessionDir, { recursive: true });

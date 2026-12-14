@@ -10,9 +10,9 @@ import { errors, type Page } from "@playwright/test";
  * change only needs one file updated, not every assertion in the test.
  */
 
-/** Dismisses the first-run "Internal Testing Notice" modal if it is showing. */
+/** Dismisses the first-run notice modal if it is showing. Its title changes with DSH releases. */
 export async function dismissTestingNoticeIfPresent(page: Page): Promise<void> {
-  const notice = page.getByRole("dialog", { name: "Internal Testing Notice", exact: true });
+  const notice = page.getByRole("dialog", { name: /^(Preview Notice|Internal Testing Notice)$/ });
   const appeared = await notice
     .waitFor({ state: "visible", timeout: 10_000 })
     .then(() => true)
@@ -36,6 +36,7 @@ export async function dismissTestingNoticeIfPresent(page: Page): Promise<void> {
  */
 export async function selectWorkspaceDirectory(page: Page, absolutePath: string): Promise<void> {
   await page.getByRole("button", { name: "Choose workspace", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add workspace…", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Edit path" }).click();
   const pathInput = dialog.locator("input").first();
@@ -44,9 +45,9 @@ export async function selectWorkspaceDirectory(page: Page, absolutePath: string)
   await dialog.getByRole("button", { name: "Open", exact: true }).click();
 }
 
-/** The visible initial or follow-up prompt composer textarea. */
+/** The visible initial or follow-up prompt composer: a rich-text textbox in current DSH releases. */
 export function promptTextarea(page: Page) {
-  return page.locator("textarea:visible").last();
+  return page.locator('textarea:visible, [contenteditable="true"][role="textbox"]:visible').last();
 }
 
 /** Types the task prompt into the composer and submits it. */
@@ -68,9 +69,12 @@ export async function approveMergeAndOpenPreview(page: Page, changeTitle: string
     .locator(".bb-card")
     .filter({ hasText: changeTitle })
     .filter({ hasText: "Review" });
-  await card.last().locator(".bb-card-open").click();
-
   const panel = page.locator("aside.bb-panel");
+  // The inspector usually opens by itself; the chat card is then folded into the
+  // turn's "Completed in …" group and cannot be clicked.
+  if (!(await panel.filter({ hasText: changeTitle }).isVisible())) {
+    await card.last().locator(".bb-card-open").click();
+  }
   await panel.waitFor({ state: "visible" });
   await acceptConfirmation(page, () =>
     panel.getByRole("button", { name: "Approve", exact: true }).click(),
